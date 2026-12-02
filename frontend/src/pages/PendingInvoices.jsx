@@ -4,6 +4,7 @@ import { api } from "../api.js";
 import { useToast } from "../components/Toast.jsx";
 import { Alert, Button, Card, Loading, Spinner, Td, Th, useAction } from "../components/ui.jsx";
 import { LEVEL_STYLES } from "../utils.js";
+import { LINKED_EMAIL } from "../config.js";
 
 const RESULT_STYLES = {
   approved: "text-green-700",
@@ -103,7 +104,17 @@ export default function PendingInvoices() {
     <Card>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold">Pending verification</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-lg font-semibold">Pending verification</h2>
+            {LINKED_EMAIL && (
+              <span
+                title="Invoices are fetched from this mailbox"
+                className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-3 py-0.5 text-xs font-medium text-blue-800"
+              >
+                ✉ Linked mailbox: {LINKED_EMAIL}
+              </span>
+            )}
+          </div>
           <p className="text-sm text-slate-500">{rows.length} invoice(s) from vendor emails</p>
         </div>
         <div className="flex gap-3">
