@@ -17,6 +17,7 @@ def list_pending(db: Session = Depends(get_db)):
     return [{
         "id": r.id, "sender_name": r.sender_name, "sender_email": r.sender_email, "subject": r.subject,
         "received_at": r.received_at.isoformat(), "filename": r.filename, "status": r.status,
+        "level": (r.match_result or {}).get("level"),
     } for r in rows]
 
 
