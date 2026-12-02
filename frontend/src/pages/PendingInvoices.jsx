@@ -107,10 +107,10 @@ export default function PendingInvoices() {
           <p className="text-sm text-slate-500">{rows.length} invoice(s) from vendor emails</p>
         </div>
         <div className="flex gap-3">
-          <Button variant="secondary" loading={refetching} disabled={!!batch} onClick={refetch}>
-            ↻ Refetch emails
+          <Button variant="secondary" loading={refetching} disabled={!!batch} onClick={refetch} className = "cursor-pointer">
+            Refetch emails
           </Button>
-          <Button loading={!!batch} disabled={!rows.length} onClick={processAll}>
+          <Button loading={!!batch} disabled={!rows.length} onClick={processAll} className = "cursor-pointer">
             ⚡ Process all valid invoices
           </Button>
         </div>
