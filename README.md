@@ -3,15 +3,15 @@
 Invoice AP takes vendor invoices that arrive by email as PDFs and turns them into a verified decision. It reads each invoice with an LLM, matches it against your own purchase records, explains every difference it finds, and lets the AP team approve it or write to the vendor in one click. The React frontend guides the reviewer through each step, and the FastAPI backend does the heavy lifting.
  
 ## Demo
-
+ 
 | Email fetch | Extraction review |
 |---|---|
 | ![Email fetch](demo/01-pending-invoices.png) | ![Extraction review](demo/02-extraction-review.png) |
-
+ 
 | Matching summary | Write to vendor |
 |---|---|
 | ![Matching summary](demo/03-matching-summary.png) | ![Write to vendor](demo/04-write-to-vendor.png) |
-
+ 
 | Purchase records | Verified invoices |
 |---|---|
 | ![Purchase records](demo/05-purchase-records.png) | ![Verified invoices](demo/06-verified-invoices.png) |
@@ -121,13 +121,13 @@ The React build is served by FastAPI from the `static/` folder, so the frontend 
  
 - Python 3.11 or newer and [uv](https://docs.astral.sh/uv/)
 - Node.js 20.19+ (or 22.12+) and npm
-- An AWS account with the AWS CLI configured (`aws configure`)
-- A Google account for the invoice mailbox
+- An AWS account and an IAM user with an access key (access key ID and secret access key)
+- A Google account for the invoice mailbox (used as a test user, see step 3)
 ### 1. Clone the project
  
 ```bash
 git clone https://github.com/mukeshkumar99422/invoice-ap.git
-cd your-repo
+cd invoice-ap
 ```
  
 ### 2. Set up AWS
@@ -138,7 +138,9 @@ cd your-repo
  
 **RDS PostgreSQL** - create an instance with a database named `invoices`. For local development enable public access and allow your IP on port 5432; in production keep it private inside your VPC. Tables are created automatically on first start.
  
-The AWS identity you run the app with needs:
+**IAM access key** - create a dedicated IAM user for this app, attach the policy below, then open the user's **Security credentials** tab and choose **Create access key**. Copy the access key ID and secret access key into `.env` in step 4. The secret is shown only once.
+ 
+The IAM user needs this policy:
  
 ```json
 {
@@ -151,17 +153,24 @@ The AWS identity you run the app with needs:
 }
 ```
  
-Tighten the Bedrock resource to your model ARNs for production.
+Tighten the Bedrock resource to your model ARNs for production. Never commit the access key: `.env` is already listed in `.gitignore`.
  
-### 3. Set up the Gmail API
+### 3. Set up the Gmail API (test mode)
+ 
+The app uses the Gmail API with the OAuth app left in **Testing** mode, so no Google verification is needed.
  
 1. In Google Cloud Console, create a project and enable the **Gmail API**.
-2. Configure the **OAuth consent screen** as External and add your mailbox as a **Test user**.
-3. Create **OAuth client ID** credentials of type **Desktop app**, and save the JSON as `secrets/credentials.json`.
-Scopes used: `gmail.readonly` and `gmail.send`.
+2. Open the **OAuth consent screen** (shown as **Google Auth Platform > Audience** in newer consoles), choose **External**, and keep the publishing status as **Testing**.
+3. Under **Test users**, add the Gmail address of the invoice mailbox. Only listed test users can authorise the app.
+4. Create **OAuth client ID** credentials of type **Desktop app**, download the JSON, and save it as `secrets/credentials.json`.
+Scopes used: `gmail.readonly` (read invoices) and `gmail.send` (reply to vendors).
  
-> In "Testing" mode Google expires refresh tokens after 7 days. Re-run the authorise command, or publish the app / use a Workspace internal app for long-term use.
+What to expect in test mode:
  
+- **Unverified app warning.** On the first authorisation Google shows "Google hasn't verified this app". Click **Advanced**, then **Go to (your app name) (unsafe)**, and allow access. This is expected for your own test app.
+- **Tokens expire after 7 days.** When refetching or sending starts failing with an authorisation error, delete `secrets/token.json` and run the authorise command again (step 4).
+- **Test users only.** Up to 100 test users, each added by hand in the consent screen.
+- **Not for production.** For long-term use, publish the app (which requires Google's verification for these scopes) or use an Internal app inside a Google Workspace organisation.
 ### 4. Run the backend
  
 ```bash
@@ -173,13 +182,30 @@ Open `.env` and fill in your values:
  
 ```env
 DATABASE_URL=postgresql+psycopg://USER:PASSWORD@YOUR-RDS-ENDPOINT:5432/invoices?sslmode=require
+ 
+AWS_ACCESS_KEY_ID=your_access_key_id
+AWS_SECRET_ACCESS_KEY=your_secret_access_key
+# AWS_SESSION_TOKEN=your_session_token   # only if you use temporary credentials
 AWS_REGION=us-east-1
 S3_BUCKET=your-invoice-bucket-name
 BEDROCK_MODEL_ID=us.anthropic.claude-sonnet-4-5-20250929-v1:0
 COMPANY_NAME=Acme Corp
 ```
  
-Authorise Gmail once (opens a browser, writes `secrets/token.json`):
+**How AWS credentials are loaded.** The app calls `load_dotenv()` at startup, which copies every value in `.env` into environment variables. boto3 (S3 and Bedrock) reads `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN` from the environment automatically, so you do not need `aws configure`. The call must run before any boto3 client is created, so it sits at the top of `app/config.py`, which every other module imports first:
+ 
+```python
+# app/config.py
+from pathlib import Path
+from dotenv import load_dotenv
+ 
+BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR / ".env")
+```
+ 
+`python-dotenv` is installed with `pydantic-settings`; run `uv add python-dotenv` to list it explicitly in `pyproject.toml`.
+ 
+Authorise Gmail once (opens a browser, writes `secrets/token.json`). Repeat this command whenever the test-mode token expires (every 7 days):
  
 ```bash
 uv run python -m app.services.gmail
@@ -228,6 +254,9 @@ All settings are environment variables in `.env`.
 | Variable | Purpose | Default |
 |---|---|---|
 | `DATABASE_URL` | PostgreSQL connection string | required |
+| `AWS_ACCESS_KEY_ID` | IAM user access key ID, loaded with `load_dotenv()` | required |
+| `AWS_SECRET_ACCESS_KEY` | IAM user secret access key, loaded with `load_dotenv()` | required |
+| `AWS_SESSION_TOKEN` | Only for temporary credentials | optional |
 | `S3_BUCKET` | Bucket for PDFs and page images | required |
 | `AWS_REGION` | AWS region | `us-east-1` |
 | `BEDROCK_MODEL_ID` | Model or inference profile ID | Claude Sonnet 4.5 profile |
@@ -274,10 +303,12 @@ Interactive docs are available at `/docs`.
  
 - Run the app inside your VPC and keep RDS private. The app has **no authentication**, so do not expose it to the public internet as is.
 - Build the frontend (`npm run build`) as part of your deploy so `static/` is present.
-- Use an IAM role instead of access keys, and move the Gmail token to AWS Secrets Manager.
+- Access keys in `.env` are meant for local development. In production, run on an IAM role (remove the keys from `.env`; boto3 then uses the role automatically) and move secrets and the Gmail token to AWS Secrets Manager.
+- Gmail test mode is for development and internal trials. For production, publish the OAuth app (Google verification required) or use an Internal app in Google Workspace.
 - Optionally add an S3 lifecycle rule to expire `invoices/` after a few days as a safety net.
 ## Known Limits
  
+- In Gmail test mode the authorisation expires every 7 days and must be renewed (`uv run python -m app.services.gmail`).
 - PDF attachments only; the first 3 pages are read (`MAX_PAGES`).
 - Every PDF attachment in a matching email is imported, whether or not it is an invoice. Use `GMAIL_QUERY` with a Gmail label to narrow it down.
 - Scanned-invoice quality depends on the vision model, which is why a human always confirms the extracted data.
