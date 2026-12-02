@@ -1,0 +1,5 @@
+order_id,vendor_name,order_date,product,total_amount,tax
+PO-1001,Globex Supplies Pvt Ltd,2026-11-03,A4 paper reams (50),11800.00,1800.00
+PO-1002,Initech Services,2026-11-10,Annual software support,59000.00,9000.00
+PO-1003,Umbrella Logistics,2026-11-15,Freight - Delhi to Mumbai,23600.00,3600.00
+PO-1004,Stark Industries,2026-11-18,Laptop chargers x20,35400.00,5400.00
