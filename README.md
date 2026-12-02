@@ -4,7 +4,7 @@ Invoice AP takes vendor invoices that arrive by email as PDFs and turns them int
  
 ## Demo
  
-| Email fetch | Extraction review |
+| Pending Invoices | Extraction review |
 |---|---|
 | ![Email fetch](demo/01-pending-invoices.png) | ![Extraction review](demo/02-extraction-review.png) |
  
