@@ -24,6 +24,11 @@ app.include_router(invoices.router)
 app.include_router(purchases.router)
 app.include_router(verified.router)
 
+# health check endpoint
+@app.get("/api/health", include_in_schema = False)
+def health():
+    return {"status": "ok"}
+
 # --- React single-page app (built into /static by `npm run build`) ---
 if (STATIC_DIR / "assets").is_dir():
     app.mount("/assets", StaticFiles(directory=STATIC_DIR / "assets"), name="assets")
